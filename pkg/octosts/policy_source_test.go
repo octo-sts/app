@@ -289,9 +289,16 @@ func TestPolicySourceErrors(t *testing.T) {
 		wantCode: codes.Unavailable,
 		wantMsg:  "unable to read org trusted issuers",
 	}, {
-		name:     "context error keeps its code",
-		src:      &fakePolicySource{policyErr: fmt.Errorf("query: %w", context.DeadlineExceeded)},
+		// A wrapped context error keeps its code but not the source's text.
+		name:     "context error keeps its code and loses the wrapping text",
+		src:      &fakePolicySource{policyErr: fmt.Errorf("query (%s): %w", secret, context.DeadlineExceeded)},
 		wantCode: codes.DeadlineExceeded,
+		wantMsg:  "unable to read trust policy",
+	}, {
+		name:     "canceled allowlist read keeps its code and loses the wrapping text",
+		src:      &fakePolicySource{policies: map[string]string{"srcorg/repo/foo": sourcePolicy}, issuersErr: fmt.Errorf("allowlist (%s): %w", secret, context.Canceled)},
+		wantCode: codes.Canceled,
+		wantMsg:  "unable to read org trusted issuers",
 	}, {
 		name: "enforcing allowlist denies unlisted issuer",
 		src: &fakePolicySource{

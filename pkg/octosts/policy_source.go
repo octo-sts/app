@@ -121,9 +121,10 @@ func (g guardedSource) OrgTrustedIssuers(ctx context.Context, owner string) (*Is
 
 // sourceError makes a source's error safe to return to the caller, and never
 // returns nil for a non-nil err. A gRPC status passes through, and one wrapped
-// in another error loses the wrapping text. A context error becomes its
-// status. Anything else may carry the store's internals, so it is logged and
-// replaced by Unavailable.
+// in another error loses the wrapping text. Anything else may carry the
+// store's internals, so it is logged and replaced by a generic message: with
+// the context error's code (Canceled or DeadlineExceeded) when it wraps one,
+// and Unavailable otherwise.
 //
 // An error can carry a nil or OK status (gax-go's apierror does for a REST
 // call). Its Err() is nil, which would turn a failed allowlist read into "no
@@ -135,11 +136,14 @@ func sourceError(ctx context.Context, what string, err error) error {
 			return st.Err()
 		}
 	}
+	code := codes.Unavailable
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return status.FromContextError(err).Err()
+		// Keep the code, but not FromContextError's message: it is the
+		// source's own err.Error(), which may wrap the store's internals.
+		code = status.FromContextError(err).Code()
 	}
 	clog.WarnContextf(ctx, "policy source failed reading %s: %v", what, err)
-	return status.Errorf(codes.Unavailable, "unable to read %s", what)
+	return status.Errorf(code, "unable to read %s", what)
 }
 
 // missingPolicyCache is implemented by a source that remembers missing
