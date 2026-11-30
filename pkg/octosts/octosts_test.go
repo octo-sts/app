@@ -1969,7 +1969,7 @@ func TestOrgPolicyOnlyOverrides(t *testing.T) {
 		{"inherits enabled", true, nil, codes.PermissionDenied},
 		{"inherits disabled", false, nil, codes.NotFound},
 		{"enables", false, &yes, codes.PermissionDenied},
-		{"disables", true, &no, codes.NotFound},
+		{"global restriction remains enabled", true, &no, codes.PermissionDenied},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			router := ghinstall.NewOrgRouter(map[string]*ghinstall.OrgPool{
@@ -2001,6 +2001,7 @@ func TestOrgPolicyOnlyFallback(t *testing.T) {
 		{"unknown org without restriction is not found", "unknown/repo", false, false, codes.NotFound},
 		{"wildcard restricts unlisted org", "unlisted/repo", false, true, codes.PermissionDenied},
 		{"named pool inherits global, not wildcard", "org/repo", false, true, codes.NotFound},
+		{"malformed scope", "a/x/repo", false, true, codes.InvalidArgument},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pools := map[string]*ghinstall.OrgPool{"org": {M: &failInstallMgr{}, AppCount: 1}}

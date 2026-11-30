@@ -89,6 +89,17 @@ func (p envExpandingParser) Unmarshal(b []byte) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if orgs, ok := m["orgs"].([]any); ok {
+		for _, entry := range orgs {
+			org, ok := entry.(map[string]any)
+			if !ok {
+				continue
+			}
+			if value, present := org["org_policy_only"]; present && value == nil {
+				return nil, fmt.Errorf("org_policy_only must be true or false, not null")
+			}
+		}
+	}
 	expandEnvInPlace(m)
 	return m, nil
 }

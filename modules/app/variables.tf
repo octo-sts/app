@@ -139,7 +139,7 @@ variable "org_policy_only" {
 }
 
 variable "org_policy_only_overrides" {
-  description = "Override org_policy_only for configured org pools. Unlisted pools inherit the global setting."
+  description = "Enable org_policy_only for configured org pools. Global true applies to every pool."
   type        = map(bool)
   default     = {}
   nullable    = false

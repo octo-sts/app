@@ -19,7 +19,7 @@ const WildcardOrg = "*"
 type OrgPool struct {
 	M        Manager
 	AppCount int
-	// OrgPolicyOnly overrides the global restriction when set.
+	// OrgPolicyOnly enables the restriction for this pool when true.
 	OrgPolicyOnly *bool
 	// AppIDs identifies the configured apps in this pool, including apps
 	// whose installation lookup currently fails. Callers must not modify it.

@@ -28,7 +28,7 @@ variable "org_policy_only" {
 }
 
 variable "org_policy_only_overrides" {
-  description = "Per-org overrides for the policy source restriction."
+  description = "Per-org policy restrictions. Global true applies to every pool."
   type        = map(bool)
   default     = {}
 }

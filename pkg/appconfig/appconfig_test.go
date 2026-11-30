@@ -60,6 +60,21 @@ orgs:
 	}
 }
 
+func TestLoadRejectsNullOrgPolicyOnly(t *testing.T) {
+	for _, value := range []string{"", "null", "~"} {
+		t.Run(value, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+			content := "orgs:\n  - name: example\n    org_policy_only: " + value + "\n"
+			if err := os.WriteFile(cfgPath, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(WithConfigFilePath(cfgPath)); err == nil {
+				t.Fatal("expected error for null org_policy_only")
+			}
+		})
+	}
+}
+
 func TestLoadExpandsEnvVars(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.yaml")
