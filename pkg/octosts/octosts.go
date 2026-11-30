@@ -1026,7 +1026,8 @@ func (s *sts) lookupInstallAndTrustPolicy(ctx context.Context, scope, identity, 
 	otp := &OrgTrustPolicy{}
 	var tp trustPolicy = &otp.TrustPolicy
 
-	if strings.Count(scope, "/") > 1 {
+	// Keep accepting the leading ./ form supported by the path parser.
+	if strings.Count(strings.TrimPrefix(scope, "./"), "/") > 1 {
 		return nil, 0, nil, nil, status.Error(codes.InvalidArgument, "scope must be an organization or organization/repository")
 	}
 
