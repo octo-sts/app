@@ -1078,3 +1078,15 @@ a successful retry and final failed attempts. It has no labels, resets on proces
 restart, and leaves SDK retry behavior unchanged. With `METRICS=true`, scrape
 `/metrics` on each replica. A successful token exchange does not rule out KMS
 throttling.
+
+### Token exchange metrics
+
+With `METRICS=true`, the existing `/metrics` endpoint also exports gRPC server
+metrics for incoming token exchanges. `grpc_server_handled_total` records results
+by `grpc_code`, and `grpc_server_handling_seconds` records handler latency.
+Filter on `grpc_method="Exchange"` to distinguish exchanges from other RPCs.
+Caller-provided client IDs are not included as metric labels. REST exchanges pass
+through the same gRPC handler and are counted once. Expected authentication or
+policy denials are not infrastructure errors. Requests rejected before reaching
+the gRPC handler are not included. With `METRICS=false`, the server metrics
+interceptor is not installed.
