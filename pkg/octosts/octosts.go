@@ -1036,12 +1036,23 @@ func (s *sts) lookupInstallAndTrustPolicy(ctx context.Context, scope, identity, 
 	otp := &OrgTrustPolicy{}
 	var tp trustPolicy = &otp.TrustPolicy
 
+	// Keep accepting the leading ./ form supported by the path parser.
+	if strings.Count(strings.TrimPrefix(scope, "./"), "/") > 1 {
+		return nil, 0, nil, nil, status.Error(codes.InvalidArgument, "scope must be an organization or organization/repository")
+	}
+
 	owner, repo := path.Dir(scope), path.Base(scope)
 	scopedToRepo := owner != "."
 	if !scopedToRepo {
 		owner, repo = repo, s.policyRepo()
 	}
-	if s.orgPolicyOnly && repo != s.policyRepo() {
+	// Look up the org's app pool.
+	pool, err := s.router.GetPool(owner)
+	orgPolicyOnly := s.orgPolicyOnly
+	if err == nil && pool.OrgPolicyOnly != nil && *pool.OrgPolicyOnly {
+		orgPolicyOnly = true
+	}
+	if orgPolicyOnly && repo != s.policyRepo() {
 		return nil, 0, nil, nil, status.Error(codes.PermissionDenied, "repository trust policies are disabled")
 	}
 
@@ -1052,8 +1063,6 @@ func (s *sts) lookupInstallAndTrustPolicy(ctx context.Context, scope, identity, 
 		tp = otp
 	}
 
-	// Look up the org's app pool.
-	pool, err := s.router.GetPool(owner)
 	if err != nil {
 		return nil, 0, nil, nil, err
 	}

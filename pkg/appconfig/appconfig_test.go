@@ -18,12 +18,14 @@ func TestLoad(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte(`
 orgs:
   - name: my-org
+    org_policy_only: true
     apps:
       - app_id: 111
         kms_key: projects/p/locations/global/keyRings/kr/cryptoKeys/k/cryptoKeyVersions/1
       - app_id: 222
         kms_key: projects/p/locations/global/keyRings/kr/cryptoKeys/k/cryptoKeyVersions/2
   - name: other-org
+    org_policy_only: false
     apps:
       - app_id: 333
         private_key_file: /etc/secrets/key.pem
@@ -41,6 +43,12 @@ orgs:
 	if cfg.Orgs[0].Name != "my-org" {
 		t.Errorf("expected org name my-org, got %q", cfg.Orgs[0].Name)
 	}
+	if cfg.Orgs[0].OrgPolicyOnly == nil || !*cfg.Orgs[0].OrgPolicyOnly {
+		t.Error("expected my-org restriction enabled")
+	}
+	if cfg.Orgs[1].OrgPolicyOnly == nil || *cfg.Orgs[1].OrgPolicyOnly {
+		t.Error("expected other-org restriction disabled")
+	}
 	if len(cfg.Orgs[0].Apps) != 2 {
 		t.Errorf("expected 2 apps for my-org, got %d", len(cfg.Orgs[0].Apps))
 	}
@@ -49,6 +57,35 @@ orgs:
 	}
 	if cfg.Orgs[1].Apps[0].PrivateKeyFile != "/etc/secrets/key.pem" {
 		t.Errorf("expected private_key_file, got %q", cfg.Orgs[1].Apps[0].PrivateKeyFile)
+	}
+}
+
+func TestLoadRejectsNullOrgPolicyOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name, orgsKey, setting string
+	}{
+		{"empty value", "orgs", "org_policy_only:"},
+		{"null", "orgs", "org_policy_only: null"},
+		{"tilde", "orgs", "org_policy_only: ~"},
+		{"mixed case policy key", "orgs", "Org_Policy_Only: ~"},
+		{"mixed case orgs key", "Orgs", "org_policy_only: ~"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+			content := fmt.Sprintf(`%s:
+  - name: example
+    %s
+    apps:
+      - app_id: 111
+        private_key_file: /etc/secrets/key.pem
+`, tc.orgsKey, tc.setting)
+			if err := os.WriteFile(cfgPath, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(WithConfigFilePath(cfgPath)); err == nil || !strings.Contains(err.Error(), "org_policy_only must be true or false, not null") {
+				t.Fatalf("Load() error = %v, want null org_policy_only error", err)
+			}
+		})
 	}
 }
 

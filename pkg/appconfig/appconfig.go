@@ -24,8 +24,9 @@ type Config struct {
 
 // OrgConfig binds a GitHub organization to one or more GitHub Apps.
 type OrgConfig struct {
-	Name string      `mapstructure:"name"`
-	Apps []AppConfig `mapstructure:"apps"`
+	Name          string      `mapstructure:"name"`
+	Apps          []AppConfig `mapstructure:"apps"`
+	OrgPolicyOnly *bool       `mapstructure:"org_policy_only,omitempty"`
 }
 
 // AppConfig describes a single GitHub App and its credential source.
@@ -87,6 +88,24 @@ func (p envExpandingParser) Unmarshal(b []byte) (map[string]any, error) {
 	m, err := p.inner.Unmarshal(b)
 	if err != nil {
 		return nil, err
+	}
+	// Match config keys the same way as the mapstructure decoder.
+	for key, value := range m {
+		orgs, ok := value.([]any)
+		if !ok || !strings.EqualFold(key, "orgs") {
+			continue
+		}
+		for _, entry := range orgs {
+			org, ok := entry.(map[string]any)
+			if !ok {
+				continue
+			}
+			for key, value := range org {
+				if value == nil && strings.EqualFold(key, "org_policy_only") {
+					return nil, errors.New("org_policy_only must be true or false, not null")
+				}
+			}
+		}
 	}
 	expandEnvInPlace(m)
 	return m, nil

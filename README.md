@@ -563,6 +563,7 @@ organizations — e.g. to use different credential types per org — point
 orgs:
   # A dedicated pool for org-a (two Apps, KMS credentials).
   - name: org-a
+    org_policy_only: true
     apps:
       - app_id: 111
         kms_key: projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1
@@ -673,6 +674,7 @@ Routing semantics:
   added. Use it where each App stands for one automation identity and an
   unpinned policy would be signed by a different App from one exchange to the
   next. Off by default. The webhook check does not enforce it.
+
 - In a pool whose Apps are installed on different repositories, pin every
   policy, or set `OCTOSTS_REQUIRE_APP_PIN` to enforce it. A policy read moves
   on to another App when one cannot see the policy repository, but an unpinned
@@ -782,6 +784,17 @@ scopes `org` and `org/<ORG_POLICY_REPO>` work as before. Use it where every
 trust policy must go through the review of the policy repository, so that a
 policy file committed to any other repository grants nothing. The webhook
 check does not enforce it.
+
+In multi-org routing, set `org_policy_only: true` on a pool to enable the
+restriction for that organization. A `false` or omitted value leaves the
+global setting in effect; a pool cannot disable a global `true`. The wildcard
+pool applies only to organizations without a named pool. Named pools inherit
+the global setting, not the wildcard pool's setting. Terraform deployments
+can set `org_policy_only_overrides` for configured organization pools.
+
+The exchange accepts scopes in the form `org` or `org/repo`, with an optional
+leading `./`. Nested scopes return `InvalidArgument` even when the org-level
+policy restriction is disabled.
 
 ### Restricting issuers (`OCTOSTS_ALLOWED_ISSUERS`)
 
