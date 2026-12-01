@@ -572,7 +572,6 @@ orgs:
 
   # A dedicated pool for org-b using an injected PEM instead of KMS.
   - name: org-b
-    org_policy_only: false
     apps:
       - app_id: 222
         private_key: ${ORG_B_APP_PEM}
@@ -792,6 +791,10 @@ global setting in effect; a pool cannot disable a global `true`. The wildcard
 pool applies only to organizations without a named pool. Named pools inherit
 the global setting, not the wildcard pool's setting. Terraform deployments
 can set `org_policy_only_overrides` for configured organization pools.
+
+The exchange accepts scopes in the form `org` or `org/repo`, with an optional
+leading `./`. Nested scopes return `InvalidArgument` even when the org-level
+policy restriction is disabled.
 
 ### Restricting issuers (`OCTOSTS_ALLOWED_ISSUERS`)
 

@@ -89,14 +89,21 @@ func (p envExpandingParser) Unmarshal(b []byte) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if orgs, ok := m["orgs"].([]any); ok {
+	// Match config keys the same way as the mapstructure decoder.
+	for key, value := range m {
+		orgs, ok := value.([]any)
+		if !ok || !strings.EqualFold(key, "orgs") {
+			continue
+		}
 		for _, entry := range orgs {
 			org, ok := entry.(map[string]any)
 			if !ok {
 				continue
 			}
-			if value, present := org["org_policy_only"]; present && value == nil {
-				return nil, fmt.Errorf("org_policy_only must be true or false, not null")
+			for key, value := range org {
+				if value == nil && strings.EqualFold(key, "org_policy_only") {
+					return nil, errors.New("org_policy_only must be true or false, not null")
+				}
 			}
 		}
 	}

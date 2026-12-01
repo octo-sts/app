@@ -61,15 +61,29 @@ orgs:
 }
 
 func TestLoadRejectsNullOrgPolicyOnly(t *testing.T) {
-	for _, value := range []string{"", "null", "~"} {
-		t.Run(value, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, orgsKey, setting string
+	}{
+		{"empty value", "orgs", "org_policy_only:"},
+		{"null", "orgs", "org_policy_only: null"},
+		{"tilde", "orgs", "org_policy_only: ~"},
+		{"mixed case policy key", "orgs", "Org_Policy_Only: ~"},
+		{"mixed case orgs key", "Orgs", "org_policy_only: ~"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			cfgPath := filepath.Join(t.TempDir(), "config.yaml")
-			content := "orgs:\n  - name: example\n    org_policy_only: " + value + "\n"
+			content := fmt.Sprintf(`%s:
+  - name: example
+    %s
+    apps:
+      - app_id: 111
+        private_key_file: /etc/secrets/key.pem
+`, tc.orgsKey, tc.setting)
 			if err := os.WriteFile(cfgPath, []byte(content), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := Load(WithConfigFilePath(cfgPath)); err == nil {
-				t.Fatal("expected error for null org_policy_only")
+			if _, err := Load(WithConfigFilePath(cfgPath)); err == nil || !strings.Contains(err.Error(), "org_policy_only must be true or false, not null") {
+				t.Fatalf("Load() error = %v, want null org_policy_only error", err)
 			}
 		})
 	}
