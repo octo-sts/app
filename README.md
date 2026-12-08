@@ -236,6 +236,59 @@ to supply arbitrary repository IDs. Missing or invalid repository IDs are
 denied. Use static `repository_ids` for policies that need cross-repository
 access, such as deployments.
 
+#### Testing a trust policy
+
+A trust policy can carry tests: tokens it must accept and tokens it must refuse.
+Put them in `{name}.sts.test.yaml` beside `{name}.sts.yaml`. The
+`Trust Policy Validation` check runs them whenever the policy or its tests
+change, and fails if any token is not handled as the test expects. The tests
+catch a change that widens or narrows a policy by mistake, such as a pattern
+that stops refusing re-runs.
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/octo-sts/app/refs/heads/main/pkg/octosts/octosts.TrustPolicyTests.json
+
+tests:
+- name: first attempt on main
+  token:
+    issuer: https://token.actions.githubusercontent.com
+    subject: repo:example-org/foo:ref:refs/heads/main
+    claims:
+      run_attempt: "1"
+  expect: allow
+- name: re-run on main
+  token:
+    issuer: https://token.actions.githubusercontent.com
+    subject: repo:example-org/foo:ref:refs/heads/main
+    claims:
+      run_attempt: "2"
+  expect: deny
+- name: token without run_attempt
+  token:
+    issuer: https://token.actions.githubusercontent.com
+    subject: repo:example-org/foo:ref:refs/heads/main
+  expect: deny
+```
+
+These tests match a policy with `claim_pattern: {run_attempt: "1"}`. A test
+checks the token against the policy's `issuer`, `subject`, `audience` and
+`claim_pattern` rules, the same way token exchange does. It does not cover
+[trusted token issuers](#organization-trusted-token-issuers),
+[`OCTOSTS_ALLOWED_ISSUERS`](#restricting-issuers-octosts_allowed_issuers) or app
+selection, which depend on the deployment rather than the policy.
+
+- Write claim values as the provider sends them. GitHub sends `run_attempt` as
+  the string `"1"`. An unquoted `1` is a number, which a `claim_pattern`
+  refuses.
+- `audience` is optional. When a test omits it, the policy's audience rule is
+  not checked. A test may name an audience only if the policy sets `audience` or
+  `audience_pattern`. Without them, the policy accepts the octo-sts domain it is
+  served from, and the policy file does not name that domain.
+- Set `iss`, `sub` and `aud` with `issuer`, `subject` and `audience`, not under
+  `claims`. A `claim_pattern` on them sees those values.
+- A failing test fails the check run. It does not stop token exchange from
+  applying the policy.
+
 #### Autocomplete
 
 [JSONSchemas](https://json-schema.org/) are available to aid in IDE autocompletion:
@@ -243,6 +296,7 @@ access, such as deployments.
 - [TrustPolicy](./pkg/octosts/octosts.TrustPolicy.json)
 - [OrgTrustPolicy](pkg/octosts/octosts.OrgTrustPolicy.json)
 - [OrgTrustedIssuers](pkg/octosts/octosts.OrgTrustedIssuers.json)
+- [TrustPolicyTests](pkg/octosts/octosts.TrustPolicyTests.json)
 
 ##### VSCode
 

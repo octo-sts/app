@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/octo-sts/app/pkg/octosts/trust-policy-tests",
+  "$ref": "#/$defs/TrustPolicyTests",
+  "$defs": {
+    "TrustPolicyTest": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Name identifies the case in the check run. Names must be unique."
+        },
+        "token": {
+          "$ref": "#/$defs/TrustPolicyTestToken",
+          "description": "Token is the token to check against the policy."
+        },
+        "expect": {
+          "type": "string",
+          "enum": [
+            "allow",
+            "deny"
+          ],
+          "description": "Expect is \"allow\" when the policy must accept the token and \"deny\" when\nit must refuse it."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "token",
+        "expect"
+      ],
+      "description": "TrustPolicyTest is one token and whether the trust policy must accept it."
+    },
+    "TrustPolicyTestToken": {
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "description": "Issuer is the token's iss claim."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Subject is the token's sub claim."
+        },
+        "audience": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "description": "Audience is the token's aud claim. When it is omitted the policy's\naudience rule is not checked."
+        },
+        "claims": {
+          "type": "object",
+          "description": "Claims holds the token's other claims, as the provider sends them. Quote\na value the provider sends as a string: a claim_pattern refuses a number."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "issuer",
+        "subject"
+      ],
+      "description": "TrustPolicyTestToken describes the claims of an OIDC token."
+    },
+    "TrustPolicyTests": {
+      "properties": {
+        "tests": {
+          "items": {
+            "$ref": "#/$defs/TrustPolicyTest"
+          },
+          "type": "array",
+          "description": "Tests lists the cases. At least one is required."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "tests"
+      ],
+      "description": "TrustPolicyTests is the content of a {name}.sts.test.yaml file: tokens that the trust policy in {name}.sts.yaml must accept or refuse."
+    }
+  }
+}
