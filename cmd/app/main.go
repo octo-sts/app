@@ -146,7 +146,8 @@ func main() {
 }
 
 var serverMetrics = sync.OnceValue(func() *grpcprom.ServerMetrics {
-	m := grpcprom.NewServerMetrics(grpcprom.WithServerHandlingTimeHistogram())
+	buckets := append(append([]float64{}, prometheus.DefBuckets...), 30, 60)
+	m := grpcprom.NewServerMetrics(grpcprom.WithServerHandlingTimeHistogram(grpcprom.WithHistogramBuckets(buckets)))
 	prometheus.MustRegister(m)
 	return m
 })

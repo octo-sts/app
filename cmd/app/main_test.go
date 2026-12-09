@@ -73,6 +73,10 @@ func TestExchangeServerMetrics(t *testing.T) {
 					}
 					handled[code] += metric.GetCounter().GetValue()
 				case "grpc_server_handling_seconds":
+					buckets := metric.GetHistogram().GetBucket()
+					if len(buckets) < 2 || buckets[len(buckets)-2].GetUpperBound() != 30 || buckets[len(buckets)-1].GetUpperBound() != 60 {
+						t.Error("exchange latency histogram must include 30s and 60s buckets")
+					}
 					observations += metric.GetHistogram().GetSampleCount()
 				}
 			}
