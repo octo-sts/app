@@ -145,7 +145,7 @@ module "sts-emits-events" {
   for_each = var.regions
 
   source  = "chainguard-dev/common/infra//modules/authorize-private-service"
-  version = "1.114.2"
+  version = "1.115.1"
 
   project_id = var.project_id
   region     = each.key
@@ -156,7 +156,7 @@ module "sts-emits-events" {
 
 module "this" {
   source  = "chainguard-dev/common/infra//modules/regional-service"
-  version = "1.114.2"
+  version = "1.115.1"
 
   team = "developer-platform"
 
