@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 
 	"chainguard.dev/go-grpc-kit/pkg/duplex"
 	pboidc "chainguard.dev/sdk/proto/platform/oidc/v1"
@@ -19,6 +20,8 @@ import (
 	metrics "github.com/chainguard-dev/terraform-infra-common/pkg/httpmetrics"
 	mce "github.com/chainguard-dev/terraform-infra-common/pkg/httpmetrics/cloudevents"
 	cloudevents "github.com/cloudevents/sdk-go/v2"
+	grpcprom "github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus"
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
@@ -102,10 +105,7 @@ func main() {
 		defer closer.Close()
 	}
 
-	d := duplex.New(
-		baseCfg.Port,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	d := newDuplex(baseCfg.Port, baseCfg.Metrics)
 
 	var ceclient cloudevents.Client
 	if baseCfg.Metrics && appCfg.EventingIngress != "" {
@@ -143,6 +143,21 @@ func main() {
 
 	// This will block until a signal arrives.
 	<-ctx.Done()
+}
+
+var serverMetrics = sync.OnceValue(func() *grpcprom.ServerMetrics {
+	buckets := append(append([]float64{}, prometheus.DefBuckets...), 30, 60)
+	m := grpcprom.NewServerMetrics(grpcprom.WithServerHandlingTimeHistogram(grpcprom.WithHistogramBuckets(buckets)))
+	prometheus.MustRegister(m)
+	return m
+})
+
+func newDuplex(port int, enableMetrics bool) *duplex.Duplex {
+	opts := []interface{}{grpc.WithTransportCredentials(insecure.NewCredentials())}
+	if enableMetrics {
+		opts = append(opts, grpc.ChainUnaryInterceptor(serverMetrics().UnaryServerInterceptor()))
+	}
+	return duplex.New(port, opts...)
 }
 
 // buildPool builds an OrgPool from managers and their configured app IDs, choosing
