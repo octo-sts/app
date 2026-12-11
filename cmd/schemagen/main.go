@@ -34,6 +34,7 @@ func main() {
 		octosts.TrustPolicy{},
 		octosts.OrgTrustPolicy{},
 		octosts.OrgTrustedIssuers{},
+		octosts.TrustPolicyTests{},
 	} {
 		path := filepath.Join(*outputFlag, fmt.Sprintf("%T.json", t))
 		out, err := os.Create(path)

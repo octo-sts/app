@@ -237,9 +237,37 @@ func validatePermissions(perms github.InstallationPermissions) error {
 
 // CheckToken checks the token against the trust policy.
 func (tp *TrustPolicy) CheckToken(token *oidc.IDToken, domain string) (Actor, error) {
+	return tp.check(tokenFields{
+		issuer:   token.Issuer,
+		subject:  token.Subject,
+		audience: token.Audience,
+		claims: func() (map[string]any, error) {
+			claims := make(map[string]any)
+			err := token.Claims(&claims)
+			return claims, err
+		},
+	}, domain)
+}
+
+// tokenFields holds what a trust policy reads from a token. Token exchange
+// and declared policy tests both go through check, so a test case cannot pass
+// on a rule the exchange would apply differently.
+type tokenFields struct {
+	issuer   string
+	subject  string
+	audience []string
+	// skipAudience leaves the audience unchecked. It is set only for a policy
+	// test case that names no audience.
+	skipAudience bool
+	// claims returns every claim in the token. It is called only when the
+	// policy has claim patterns.
+	claims func() (map[string]any, error)
+}
+
+func (tp *TrustPolicy) check(token tokenFields, domain string) (Actor, error) {
 	act := Actor{
-		Issuer:  token.Issuer,
-		Subject: token.Subject,
+		Issuer:  token.issuer,
+		Subject: token.subject,
 		Claims:  make([]Claim, 0, len(tp.claimPattern)),
 	}
 	if !tp.isCompiled {
@@ -247,13 +275,13 @@ func (tp *TrustPolicy) CheckToken(token *oidc.IDToken, domain string) (Actor, er
 	}
 
 	// Validate critical token fields
-	if !oidcvalidate.IsValidIssuer(token.Issuer) {
+	if !oidcvalidate.IsValidIssuer(token.issuer) {
 		return act, status.Errorf(codes.InvalidArgument, "invalid issuer in token")
 	}
-	if !oidcvalidate.IsValidSubject(token.Subject) {
+	if !oidcvalidate.IsValidSubject(token.subject) {
 		return act, status.Errorf(codes.InvalidArgument, "invalid subject in token")
 	}
-	for _, aud := range token.Audience {
+	for _, aud := range token.audience {
 		if !oidcvalidate.IsValidAudience(aud) {
 			return act, status.Errorf(codes.InvalidArgument, "invalid audience in token")
 		}
@@ -262,13 +290,13 @@ func (tp *TrustPolicy) CheckToken(token *oidc.IDToken, domain string) (Actor, er
 	// Check the issuer.
 	switch {
 	case tp.issuerPattern != nil:
-		if !tp.issuerPattern.MatchString(token.Issuer) {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: issuer %q did not match pattern %q", token.Issuer, tp.IssuerPattern)
+		if !tp.issuerPattern.MatchString(token.issuer) {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: issuer %q did not match pattern %q", token.issuer, tp.IssuerPattern)
 		}
 
 	case tp.Issuer != "":
-		if token.Issuer != tp.Issuer {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: issuer %q did not match %q", token.Issuer, tp.Issuer)
+		if token.issuer != tp.Issuer {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: issuer %q did not match %q", token.issuer, tp.Issuer)
 		}
 
 	default:
@@ -279,13 +307,13 @@ func (tp *TrustPolicy) CheckToken(token *oidc.IDToken, domain string) (Actor, er
 	// Check the subject.
 	switch {
 	case tp.subjectPattern != nil:
-		if !tp.subjectPattern.MatchString(token.Subject) {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: subject %q did not match pattern %q", token.Subject, tp.SubjectPattern)
+		if !tp.subjectPattern.MatchString(token.subject) {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: subject %q did not match pattern %q", token.subject, tp.SubjectPattern)
 		}
 
 	case tp.Subject != "":
-		if token.Subject != tp.Subject {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: subject %q did not match %q", token.Subject, tp.Subject)
+		if token.subject != tp.Subject {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: subject %q did not match %q", token.subject, tp.Subject)
 		}
 
 	default:
@@ -295,29 +323,31 @@ func (tp *TrustPolicy) CheckToken(token *oidc.IDToken, domain string) (Actor, er
 
 	// Check the audience.
 	switch {
+	case token.skipAudience:
+
 	case tp.audiencePattern != nil:
 		// Check that the audience pattern matches at least one of the token's audiences.
-		found := slices.ContainsFunc(token.Audience, tp.audiencePattern.MatchString)
+		found := slices.ContainsFunc(token.audience, tp.audiencePattern.MatchString)
 		if !found {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience_pattern %q did not match any of %q", tp.AudiencePattern, token.Audience)
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience_pattern %q did not match any of %q", tp.AudiencePattern, token.audience)
 		}
 
 	case tp.Audience != "":
-		if !slices.Contains(token.Audience, tp.Audience) {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience %q did not match any of %q", tp.Audience, token.Audience)
+		if !slices.Contains(token.audience, tp.Audience) {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience %q did not match any of %q", tp.Audience, token.audience)
 		}
 
 	default:
 		// If `audience` or `audience_pattern` is not provided, we fall back to the domain.
-		if !slices.Contains(token.Audience, domain) {
-			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience %q did not match any of %q", domain, token.Audience)
+		if !slices.Contains(token.audience, domain) {
+			return act, status.Errorf(codes.PermissionDenied, "trust policy: audience %q did not match any of %q", domain, token.audience)
 		}
 	}
 
 	// Check the claims.
 	if len(tp.claimPattern) != 0 {
-		customClaims := make(map[string]any)
-		if err := token.Claims(&customClaims); err != nil {
+		customClaims, err := token.claims()
+		if err != nil {
 			return act, err
 		}
 		for k, v := range tp.claimPattern {

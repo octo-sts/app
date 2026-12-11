@@ -163,9 +163,13 @@ type PolicyEvent struct {
 // policy because "." cannot appear in a *.sts.yaml basename stem here.
 const OrgTrustedIssuersPolicyName = ".trusted-token-issuers"
 
-// policyName extracts the policy identity from a validated path:
-// ".github/chainguard/foo.sts.yaml" -> "foo".
+// policyName extracts the policy identity from a tracked path:
+// ".github/chainguard/foo.sts.yaml" -> "foo". A test file names the policy it
+// tests: ".github/chainguard/foo.sts.test.yaml" -> "foo".
 func policyName(path string) string {
+	if isTestFile(path) {
+		path = testedPolicyPath(path)
+	}
 	base := filepath.Base(path)
 	stem, found := strings.CutSuffix(base, ".sts.yaml")
 	if !found {
@@ -184,7 +188,7 @@ func (e *Validator) policyChangesFromPushEvent(repo string, event *github.PushEv
 	byPath := make(map[string]PolicyAction)
 
 	apply := func(paths []string, action PolicyAction) {
-		for _, p := range filterValidatedFiles(repo, paths, e.policyRepo(), e.policyDir()) {
+		for _, p := range filterTrackedFiles(repo, paths, e.policyRepo(), e.policyDir()) {
 			switch prev, seen := byPath[p]; {
 			case !seen:
 				byPath[p] = action
@@ -229,7 +233,7 @@ func (e *Validator) policyChangesFromCompare(ctx context.Context, repo string, f
 	var changes []PolicyChange //nolint:prealloc // most files in a push aren't policies
 
 	add := func(path string, action PolicyAction) {
-		if !isValidatedPath(repo, path, e.policyRepo(), e.policyDir()) {
+		if !isTrackedPath(repo, path, e.policyRepo(), e.policyDir()) {
 			return
 		}
 		changes = append(changes, PolicyChange{
@@ -339,19 +343,56 @@ func policiesPresent(snap map[string]string) []PolicyChange {
 	return changes
 }
 
-// pathsToValidate returns the paths that still exist at the head SHA, and so
-// can be read and parsed. Deletions are excluded: validation reads content at
-// the head SHA, where a deleted path 404s, which would turn every policy
-// deletion into a failing check run.
+// pathsToValidate returns the policies to validate at the head SHA. Deletions
+// are excluded: validation reads content at the head SHA, where a deleted path
+// 404s, which would turn every policy deletion into a failing check run.
+//
+// A changed test file stands for the policy it tests, since validating a
+// policy runs its tests. If that policy does not exist at the head SHA, its
+// validation fails, which is the right verdict for a test of nothing.
 func pathsToValidate(changes []PolicyChange) []string {
 	var files []string //nolint:prealloc // deletions are dropped
+	seen := make(map[string]struct{}, len(changes))
 	for _, c := range changes {
 		if c.Action == PolicyDeleted {
 			continue
 		}
-		files = append(files, c.Path)
+		path := c.Path
+		if isTestFile(path) {
+			path = testedPolicyPath(path)
+		}
+		if _, dup := seen[path]; dup {
+			continue
+		}
+		seen[path] = struct{}{}
+		files = append(files, path)
 	}
+	sort.Strings(files)
 	return files
+}
+
+// deletesPolicy reports whether changes remove a policy. Removing a test file
+// leaves its policy in force, so it does not count.
+func deletesPolicy(changes []PolicyChange) bool {
+	for _, c := range changes {
+		if c.Action == PolicyDeleted && !isTestFile(c.Path) {
+			return true
+		}
+	}
+	return false
+}
+
+// policyChangesOnly drops test files from changes. A test file decides
+// nothing at token exchange, so a change to one is not a policy change for
+// the audit stream.
+func policyChangesOnly(changes []PolicyChange) []PolicyChange {
+	out := make([]PolicyChange, 0, len(changes))
+	for _, c := range changes {
+		if !isTestFile(c.Path) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 type Validator struct {
@@ -632,19 +673,15 @@ func (e *Validator) clientForInstallation(installationID int64) (*github.Client,
 	return client, nil
 }
 
-// handleSHA validates the given files at sha and reports the result as a check
-// run. The returned map holds one entry per validated file (a nil value means
-// the file parsed). It is nil when no validation happened, which callers must
-// distinguish from "everything was valid".
-// validationOutcome is what handleSHA learned about a push.
+// validationOutcome is what handleSHAForPolicyFiles learned about a push.
 //
-// The two fields are deliberately separate from handleSHA's returned error,
-// because "something went wrong" and "what should the HTTP response be" are
-// different questions: a rate limit has to be reported on the events while
-// still answering 200: a 5xx would only mark the delivery failed in GitHub's
-// delivery log. GitHub does not retry it, so the event would be dropped unless
-// someone redelivers it, and a manual redelivery would hit the API that just
-// rate-limited us.
+// The two fields are deliberately separate from handleSHAForPolicyFiles'
+// returned error, because "something went wrong" and "what should the HTTP
+// response be" are different questions: a rate limit has to be reported on the
+// events while still answering 200: a 5xx would only mark the delivery failed
+// in GitHub's delivery log. GitHub does not retry it, so the event would be
+// dropped unless someone redelivers it, and a manual redelivery would hit the
+// API that just rate-limited us.
 type validationOutcome struct {
 	// verdicts holds one entry per file that was read: nil for a policy that
 	// parsed cleanly, otherwise its own error. A file absent from the map was
@@ -656,23 +693,44 @@ type validationOutcome struct {
 	incomplete error
 }
 
-func (e *Validator) handleSHA(ctx context.Context, client *github.Client, owner, repo, sha string, files []string) (*github.CheckRun, validationOutcome, error) {
-	return e.handleSHAForPolicyRepo(ctx, client, owner, repo, repo, sha, files)
-}
-
-func (e *Validator) handleSHAForPolicyRepo(ctx context.Context, client *github.Client, owner, readRepo, policyRepo, sha string, files []string) (*github.CheckRun, validationOutcome, error) {
-	policyFiles := make([]policyFile, 0, len(files))
-	for _, path := range files {
-		policyFiles = append(policyFiles, policyFile{path: path, repo: policyRepo})
-	}
-	return e.handleSHAForPolicyFiles(ctx, client, owner, readRepo, sha, policyFiles)
-}
-
 type policyFile struct {
 	path string
 	repo string
+	// untested records that a complete listing of the policy directory at the
+	// validated commit has no test file for this policy, so validation does
+	// not probe for one.
+	untested bool
 }
 
+// validationTargets returns the policies to validate for changes, classified
+// as policies of repo.
+//
+// A list made only of PolicyPresent entries is a snapshot of every tracked
+// file at the commit, test files included, so it shows which policies have
+// none. Their probes are skipped, which keeps a scan of a large policy
+// directory from costing a second read per policy. Any other list describes a
+// diff, which says nothing about test files that did not change.
+func validationTargets(changes []PolicyChange, repo string) []policyFile {
+	complete := len(changes) > 0
+	hasTest := make(map[string]bool)
+	for _, c := range changes {
+		if c.Action != PolicyPresent {
+			complete = false
+		}
+		if isTestFile(c.Path) && c.Action != PolicyDeleted {
+			hasTest[testedPolicyPath(c.Path)] = true
+		}
+	}
+	paths := pathsToValidate(changes)
+	files := make([]policyFile, 0, len(paths))
+	for _, path := range paths {
+		files = append(files, policyFile{path: path, repo: repo, untested: complete && !hasTest[path]})
+	}
+	return files
+}
+
+// handleSHAForPolicyFiles validates files, read from readRepo at sha, and
+// reports the result as a check run.
 func (e *Validator) handleSHAForPolicyFiles(ctx context.Context, client *github.Client, owner, readRepo, sha string, files []policyFile) (*github.CheckRun, validationOutcome, error) {
 	log := clog.FromContext(ctx)
 
@@ -693,14 +751,16 @@ func (e *Validator) handleSHAForPolicyFiles(ctx context.Context, client *github.
 		}
 	}
 	if singleRepo {
-		paths := make([]string, 0, len(files))
+		// Classify every file by one spelling of the repository name, so a
+		// path listed under two spellings is read once.
+		normalized := make([]policyFile, 0, len(files))
 		for _, file := range files {
-			paths = append(paths, file.path)
+			file.repo = files[0].repo
+			normalized = append(normalized, file)
 		}
-		results, err = validatePoliciesForRepo(ctx, client, owner, readRepo, files[0].repo, sha, paths, e.policyRepo(), e.policyDir())
-	} else {
-		results, err = validatePolicyFiles(ctx, client, owner, readRepo, sha, files, e.policyRepo(), e.policyDir())
+		files = normalized
 	}
+	results, err = validatePolicyFiles(ctx, client, owner, readRepo, sha, files, e.policyRepo(), e.policyDir())
 	if installationToken403(err) != nil {
 		return nil, validationOutcome{verdicts: results, incomplete: err}, err
 	}
@@ -754,19 +814,6 @@ func (e *Validator) handleSHAForPolicyFiles(ctx context.Context, client *github.
 	return cr, validationOutcome{verdicts: results}, nil
 }
 
-// validatePoliciesForRepo reads each file from readRepo at sha, classifies it
-// using policyRepo, and returns per-file verdicts and the aggregate error used
-// for the check run. A file present in the map with a nil value parsed
-// cleanly; a file absent from the map was never read,
-// because a rate limit aborted the pass before reaching it.
-func validatePoliciesForRepo(ctx context.Context, client *github.Client, owner, readRepo, policyRepo, sha string, files []string, orgPolicyRepo, policyDir string) (map[string]error, error) {
-	policyFiles := make([]policyFile, 0, len(files))
-	for _, path := range files {
-		policyFiles = append(policyFiles, policyFile{path: path, repo: policyRepo})
-	}
-	return validatePolicyFiles(ctx, client, owner, readRepo, sha, policyFiles, orgPolicyRepo, policyDir)
-}
-
 func validatePolicyFiles(ctx context.Context, client *github.Client, owner, readRepo, sha string, files []policyFile, orgPolicyRepo, policyDir string) (map[string]error, error) {
 	var merr error
 	results := make(map[string]error, len(files))
@@ -777,13 +824,18 @@ func validatePolicyFiles(ctx context.Context, client *github.Client, owner, read
 		merr = multierror.Append(merr, err)
 	}
 
-	unique := make(map[policyFile]struct{}, len(files))
+	// One entry per path and classification. A test probe is skipped only if
+	// every listing of the policy showed it has no test file.
+	type policyKey struct{ path, repo string }
+	unique := make(map[policyKey]bool, len(files))
 	for _, file := range files {
-		unique[file] = struct{}{}
+		k := policyKey{file.path, file.repo}
+		untested, seen := unique[k]
+		unique[k] = file.untested && (!seen || untested)
 	}
 	ordered := make([]policyFile, 0, len(unique))
-	for file := range unique {
-		ordered = append(ordered, file)
+	for k, untested := range unique {
+		ordered = append(ordered, policyFile{path: k.path, repo: k.repo, untested: untested})
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].path == ordered[j].path {
@@ -792,6 +844,9 @@ func validatePolicyFiles(ctx context.Context, client *github.Client, owner, read
 		return ordered[i].path < ordered[j].path
 	})
 	contents := make(map[string]string, len(ordered))
+	// testsRun holds the policies whose tests already ran. A path can be
+	// listed under two classifications, and its tests only need to run once.
+	testsRun := make(map[string]struct{}, len(ordered))
 	for _, file := range ordered {
 		f := file.path
 		log := clog.FromContext(ctx).With("path", f)
@@ -841,6 +896,9 @@ func validatePolicyFiles(ctx context.Context, client *github.Client, owner, read
 			contents[f] = raw
 		}
 
+		// tested is the parsed trust policy, which its test file, if any, runs
+		// against. The trusted-issuer allowlist has no tests.
+		var tested *octosts.TrustPolicy
 		switch {
 		case strings.EqualFold(file.repo, orgPolicyRepo) && f == octosts.OrgTrustedIssuersPath(policyDir):
 			// Parse AND compile: only compiling catches uncompilable patterns,
@@ -861,17 +919,37 @@ func validatePolicyFiles(ctx context.Context, client *github.Client, owner, read
 		// uncompilable pattern, which would otherwise pass this check and fail at
 		// token exchange. parseTrustPolicy on the exchange path does the same.
 		case strings.EqualFold(file.repo, orgPolicyRepo):
-			if err := parseAndCompile(raw, &octosts.OrgTrustPolicy{}); err != nil {
+			otp := &octosts.OrgTrustPolicy{}
+			if err := parseAndCompile(raw, otp); err != nil {
 				log.Infof("failed to validate org trust policy: %v", err)
 				fail(f, fmt.Errorf("%s: %w", f, err))
 				continue
 			}
+			tested = &otp.TrustPolicy
 
 		default:
-			if err := parseAndCompile(raw, &octosts.TrustPolicy{}); err != nil {
+			tp := &octosts.TrustPolicy{}
+			if err := parseAndCompile(raw, tp); err != nil {
 				log.Infof("failed to validate trust policy: %v", err)
 				fail(f, fmt.Errorf("%s: %w", f, err))
 				continue
+			}
+			tested = tp
+		}
+
+		_, ran := testsRun[f]
+		if tested != nil && !file.untested && !ran {
+			testsRun[f] = struct{}{}
+			testErr, abort := runPolicyTests(ctx, client, owner, readRepo, sha, f, tested)
+			if abort != nil {
+				return results, abort
+			}
+			if testErr != nil {
+				// A failing test fails the check run but is not the policy's
+				// verdict: the policy parsed and token exchange will apply it,
+				// which is what the audit stream records.
+				log.Infof("trust policy tests failed: %v", testErr)
+				merr = multierror.Append(merr, testErr)
 			}
 		}
 
@@ -883,6 +961,40 @@ func validatePolicyFiles(ctx context.Context, client *github.Client, owner, read
 	}
 
 	return results, merr
+}
+
+// runPolicyTests runs the test file beside policyPath, read at sha, against
+// tp. A policy without a test file passes. testErr is the verdict of the
+// tests; abort is a failure that says nothing about them, a rate limit or an
+// installation token refusal, which ends validation as it does for a policy.
+func runPolicyTests(ctx context.Context, client *github.Client, owner, repo, sha, policyPath string, tp *octosts.TrustPolicy) (testErr, abort error) {
+	testPath := policyTestPath(policyPath)
+	resp, _, _, err := client.Repositories.GetContents(ctx, owner, repo, testPath, &github.RepositoryContentGetOptions{Ref: sha})
+	if err != nil {
+		if installationToken403(err) != nil || isProvenWebhookRateLimit(err) {
+			return nil, fmt.Errorf("%s: %w", testPath, err)
+		}
+		var errResp *github.ErrorResponse
+		if errors.As(err, &errResp) && errResp.Response != nil && errResp.Response.StatusCode == http.StatusNotFound {
+			return nil, nil
+		}
+		return fmt.Errorf("%s: %w", testPath, err), nil
+	}
+	if resp == nil {
+		return fmt.Errorf("%s: not a file", testPath), nil
+	}
+	raw, err := resp.GetContent()
+	if err != nil {
+		return fmt.Errorf("%s: %w", testPath, err), nil
+	}
+	tests, err := octosts.ParseTrustPolicyTests([]byte(raw))
+	if err != nil {
+		return fmt.Errorf("%s: %w", testPath, err), nil
+	}
+	if err := tp.RunTests(tests); err != nil {
+		return fmt.Errorf("%s: %w", testPath, err), nil
+	}
+	return nil, nil
 }
 
 // compilableTrustPolicy is satisfied by *octosts.TrustPolicy and *octosts.OrgTrustPolicy.
@@ -1081,12 +1193,15 @@ func (e *Validator) handlePush(ctx context.Context, event *github.PushEvent) (ch
 	}
 
 	// Validation and auditing share one view of the push so the two can't
-	// disagree about which policies it touched.
-	files := pathsToValidate(changes)
+	// disagree about which policies it touched. A changed test file is
+	// validated through its policy but is not audited.
+	files := validationTargets(changes, repo)
+	changes = policyChangesOnly(changes)
 
-	// outcome is populated by handleSHA below; the deferred closure reads it
-	// after the fact, so a push that returns early leaves it zero and every
-	// policy is reported with an unknown verdict rather than a clean one.
+	// outcome is populated by handleSHAForPolicyFiles below; the deferred
+	// closure reads it after the fact, so a push that returns early leaves it
+	// zero and every policy is reported with an unknown verdict rather than a
+	// clean one.
 	//
 	// A degraded push is emitted even with no changes to show: the absence of
 	// events is exactly what a suppressed audit looks like, so the marker has
@@ -1109,7 +1224,7 @@ func (e *Validator) handlePush(ctx context.Context, event *github.PushEvent) (ch
 		return nil, nil
 	}
 
-	checkRun, outcome, err = e.handleSHA(ctx, client, owner, repo, sha, files)
+	checkRun, outcome, err = e.handleSHAForPolicyFiles(ctx, client, owner, repo, sha, files)
 	return checkRun, err
 }
 
@@ -1117,9 +1232,9 @@ func (e *Validator) handlePush(ctx context.Context, event *github.PushEvent) (ch
 // to the default branch, preceded by a push-level marker when change detection
 // degraded.
 //
-// outcome carries the per-file verdicts from handleSHA and may be zero or
-// partial: a policy missing from it was never read, and is reported with a nil
-// Valid so consumers can tell "unknown" from "valid".
+// outcome carries the per-file verdicts from handleSHAForPolicyFiles and may be
+// zero or partial: a policy missing from it was never read, and is reported
+// with a nil Valid so consumers can tell "unknown" from "valid".
 func (e *Validator) emitPolicyEvents(ctx context.Context, event *github.PushEvent, owner, repo, sha string, installationID int64, changes []PolicyChange, detection DetectionMethod, detectionErr string, outcome validationOutcome) {
 	base := PolicyEvent{
 		Org:            owner,
@@ -1233,14 +1348,13 @@ func (e *Validator) handlePullRequest(ctx context.Context, pr *github.PullReques
 		}
 		return nil, err
 	}
-	files := pathsToValidate(changes)
+	files := validationTargets(changes, repo)
 	if len(files) == 0 {
-		// Every change left is a deletion, so a non-empty list means this PR
-		// only removes policies.
-		return e.postNoPolicyChangesCheckRun(ctx, client, owner, repo, sha, len(changes) > 0)
+		// Every change left is a deletion, of a policy or of a test file.
+		return e.postNoPolicyChangesCheckRun(ctx, client, owner, repo, sha, deletesPolicy(changes))
 	}
 
-	cr, _, err := e.handleSHA(ctx, client, owner, repo, sha, files)
+	cr, _, err := e.handleSHAForPolicyFiles(ctx, client, owner, repo, sha, files)
 	return cr, err
 }
 
@@ -1300,11 +1414,8 @@ func (e *Validator) handleCheckSuite(ctx context.Context, cs checkSuite) (*githu
 				}
 				return nil, err
 			}
-			toValidate := pathsToValidate(changes)
-			deletedPolicy = len(changes) > len(toValidate)
-			for _, path := range toValidate {
-				files = append(files, policyFile{path: path, repo: repo})
-			}
+			deletedPolicy = deletesPolicy(changes)
+			files = append(files, validationTargets(changes, repo)...)
 		case isProvenWebhookRateLimit(err):
 			log.Warnf("rate-limited comparing check suite; skipping CheckRun: %v", err)
 			return nil, nil
@@ -1347,14 +1458,7 @@ func (e *Validator) handleCheckSuite(ctx context.Context, cs checkSuite) (*githu
 		if len(snapshot) == 0 {
 			log.Infof("no policies at %s, skipping validation", sha)
 		}
-		paths := make([]string, 0, len(snapshot))
-		for path := range snapshot {
-			paths = append(paths, path)
-		}
-		sort.Strings(paths)
-		for _, path := range paths {
-			files = append(files, policyFile{path: path, repo: repo})
-		}
+		files = append(files, validationTargets(policiesPresent(snapshot), repo)...)
 	}
 
 	for _, pr := range cs.GetCheckSuite().PullRequests {
@@ -1391,11 +1495,8 @@ func (e *Validator) handleCheckSuite(ctx context.Context, cs checkSuite) (*githu
 			}
 			return nil, err
 		}
-		prFiles := pathsToValidate(prChanges)
-		deletedPolicy = deletedPolicy || len(prChanges) > len(prFiles)
-		for _, path := range prFiles {
-			files = append(files, policyFile{path: path, repo: classification})
-		}
+		deletedPolicy = deletedPolicy || deletesPolicy(prChanges)
+		files = append(files, validationTargets(prChanges, classification)...)
 	}
 	if len(files) == 0 {
 		if scanHead && !deletedPolicy {
@@ -1585,11 +1686,48 @@ func isValidatedPath(repo, path, orgPolicyRepo, policyDir string) bool {
 	return strings.EqualFold(repo, orgPolicyRepo) && path == octosts.OrgTrustedIssuersPath(policyDir)
 }
 
-// filterValidatedFiles returns the subset of files octo-sts validates.
-func filterValidatedFiles(repo string, files []string, orgPolicyRepo, policyDir string) []string {
+// Trust policies are named <name>.sts.yaml, and the tests for one are named
+// <name>.sts.test.yaml beside it.
+const (
+	policySuffix     = ".sts.yaml"
+	policyTestSuffix = ".sts.test.yaml"
+)
+
+// isPolicyTestPath reports whether path is a trust policy's test file, which
+// must sit directly in policyDir as the policy does.
+func isPolicyTestPath(path, policyDir string) bool {
+	name, ok := strings.CutPrefix(path, policyDir+"/")
+	return ok && !strings.Contains(name, "/") && strings.HasSuffix(name, policyTestSuffix)
+}
+
+// isTestFile reports whether a path that change detection kept is a test file
+// rather than a policy. A policy's name cannot end in ".sts.test.yaml", since
+// such a file would not end in ".sts.yaml".
+func isTestFile(path string) bool {
+	return strings.HasSuffix(path, policyTestSuffix)
+}
+
+// testedPolicyPath returns the policy a test file tests.
+func testedPolicyPath(testPath string) string {
+	return strings.TrimSuffix(testPath, policyTestSuffix) + policySuffix
+}
+
+// policyTestPath returns the test file for a policy.
+func policyTestPath(policyPath string) string {
+	return strings.TrimSuffix(policyPath, policySuffix) + policyTestSuffix
+}
+
+// isTrackedPath reports whether a change to path affects validation: a
+// validated file, or the test file of a trust policy.
+func isTrackedPath(repo, path, orgPolicyRepo, policyDir string) bool {
+	return isValidatedPath(repo, path, orgPolicyRepo, policyDir) || isPolicyTestPath(path, policyDir)
+}
+
+// filterTrackedFiles returns the subset of files whose change affects validation.
+func filterTrackedFiles(repo string, files []string, orgPolicyRepo, policyDir string) []string {
 	var filtered []string
 	for _, f := range files {
-		if isValidatedPath(repo, f, orgPolicyRepo, policyDir) {
+		if isTrackedPath(repo, f, orgPolicyRepo, policyDir) {
 			filtered = append(filtered, f)
 		}
 	}

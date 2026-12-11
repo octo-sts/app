@@ -225,6 +225,9 @@ func TestForkCheckSuiteKeepsPushDiffClassification(t *testing.T) {
 			}
 			json.NewEncoder(w).Encode(&github.CheckRun{})
 		default:
+			if servedNoTestFile(w, r) {
+				return
+			}
 			t.Errorf("unexpected API call %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
 		}
@@ -342,6 +345,9 @@ func TestForkCheckSuiteClassifiesByEventRepo(t *testing.T) {
 					conclusion = options.GetConclusion()
 					json.NewEncoder(w).Encode(&github.CheckRun{})
 				default:
+					if servedNoTestFile(w, r) {
+						return
+					}
 					t.Errorf("unexpected API call %s %s", r.Method, r.URL.Path)
 					http.NotFound(w, r)
 				}
