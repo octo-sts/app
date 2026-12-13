@@ -245,9 +245,10 @@ func TestExchange(t *testing.T) {
 	router := ghinstall.NewOrgRouter(map[string]*ghinstall.OrgPool{"org": pool})
 	sts := &sts{router: router}
 	for _, tc := range []struct {
-		name string
-		req  *v1.ExchangeRequest
-		want *github.InstallationTokenOptions
+		name            string
+		req             *v1.ExchangeRequest
+		want            *github.InstallationTokenOptions
+		wantCodeQuality string
 	}{
 		{
 			name: "repo",
@@ -261,6 +262,18 @@ func TestExchange(t *testing.T) {
 					PullRequests: new("write"),
 				},
 			},
+		},
+		{
+			name: "repo with code quality",
+			req: &v1.ExchangeRequest{
+				Identity: "quality",
+				Scopes:   []string{"org/repo"},
+			},
+			want: &github.InstallationTokenOptions{
+				Repositories: []string{"repo"},
+				Permissions:  &github.InstallationPermissions{Issues: new("read")},
+			},
+			wantCodeQuality: "read",
 		},
 		{
 			name: "org",
@@ -332,6 +345,15 @@ func TestExchange(t *testing.T) {
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Error(diff)
+			}
+			var wire struct {
+				Permissions map[string]string `json:"permissions"`
+			}
+			if err := json.Unmarshal(b, &wire); err != nil {
+				t.Fatalf("Unmarshal installation token request: %v", err)
+			}
+			if quality := wire.Permissions["code_quality"]; quality != tc.wantCodeQuality {
+				t.Errorf("code_quality in installation token request = %q, want %q", quality, tc.wantCodeQuality)
 			}
 		})
 	}
@@ -2325,7 +2347,7 @@ func TestGetExchangeInstallAppPin(t *testing.T) {
 	}})
 	appNames := map[string]int64{"ci-a": 101, "ci-b": 102, "deploy": 201}
 	appIDs := map[int64]bool{101: true, 102: true, 201: true}
-	checksWrite := github.InstallationPermissions{Checks: github.Ptr("write")}
+	checksWrite := InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}}
 	stickyKey := routekey.Key("org/repo", "id", "subj")
 
 	compile := func(t *testing.T, tp *TrustPolicy) *TrustPolicy {
@@ -2894,7 +2916,7 @@ func TestExchangeCallerRepository(t *testing.T) {
 					"ref":                 "refs/heads/main",
 					"job_workflow_ref":    `org/automation/\.github/workflows/release\.yaml@refs/heads/main`,
 				},
-				Permissions: github.InstallationPermissions{Contents: new("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Contents: new("write")}},
 			},
 			CallerRepository: true,
 		}
