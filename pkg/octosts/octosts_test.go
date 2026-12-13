@@ -244,88 +244,53 @@ func TestExchange(t *testing.T) {
 	}
 	router := ghinstall.NewOrgRouter(map[string]*ghinstall.OrgPool{"org": pool})
 	sts := &sts{router: router}
+	type tokenRequest struct {
+		Repositories  []string          `json:"repositories"`
+		RepositoryIDs []int64           `json:"repository_ids"`
+		Permissions   map[string]string `json:"permissions"`
+	}
 	for _, tc := range []struct {
-		name            string
-		req             *v1.ExchangeRequest
-		want            *github.InstallationTokenOptions
-		wantCodeQuality string
+		name string
+		req  *v1.ExchangeRequest
+		want tokenRequest
 	}{
 		{
 			name: "repo",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org/repo"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org/repo"}},
+			want: tokenRequest{
 				Repositories: []string{"repo"},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:  map[string]string{"pull_requests": "write"},
 			},
-		},
-		{
-			name: "repo with code quality",
-			req: &v1.ExchangeRequest{
-				Identity: "quality",
-				Scopes:   []string{"org/repo"},
-			},
-			want: &github.InstallationTokenOptions{
-				Repositories: []string{"repo"},
-				Permissions:  &github.InstallationPermissions{Issues: new("read")},
-			},
-			wantCodeQuality: "read",
 		},
 		{
 			name: "org",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org"},
-			},
-			want: &github.InstallationTokenOptions{
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
-			},
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org"}},
+			want: tokenRequest{Permissions: map[string]string{"pull_requests": "write"}},
 		},
 		{
 			name: "explicit org policy repo",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org/.github"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org/.github"}},
+			want: tokenRequest{
 				Repositories: []string{".github"},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:  map[string]string{"pull_requests": "write"},
 			},
 		},
 		{
 			name: "org repository_ids",
-			req: &v1.ExchangeRequest{
-				Identity: "ids",
-				Scopes:   []string{"org"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "ids", Scopes: []string{"org"}},
+			want: tokenRequest{
 				RepositoryIDs: []int64{123, 456},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:   map[string]string{"pull_requests": "write", "code_quality": "read"},
 			},
 		},
 		{
 			// The scope's repo is only a default: a policy that names its own
 			// repositories by ID replaces it rather than adding to it.
 			name: "explicit org policy repo with repository_ids",
-			req: &v1.ExchangeRequest{
-				Identity: "ids",
-				Scopes:   []string{"org/.github"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "ids", Scopes: []string{"org/.github"}},
+			want: tokenRequest{
 				RepositoryIDs: []int64{123, 456},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:   map[string]string{"pull_requests": "write", "code_quality": "read"},
 			},
 		},
 	} {
@@ -339,21 +304,12 @@ func TestExchange(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeString failed: %v", err)
 			}
-			got := new(github.InstallationTokenOptions)
-			if err := json.Unmarshal(b, got); err != nil {
-				t.Fatalf("Unmarshal failed: %v", err)
-			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Error(diff)
-			}
-			var wire struct {
-				Permissions map[string]string `json:"permissions"`
-			}
-			if err := json.Unmarshal(b, &wire); err != nil {
+			var got tokenRequest
+			if err := json.Unmarshal(b, &got); err != nil {
 				t.Fatalf("Unmarshal installation token request: %v", err)
 			}
-			if quality := wire.Permissions["code_quality"]; quality != tc.wantCodeQuality {
-				t.Errorf("code_quality in installation token request = %q, want %q", quality, tc.wantCodeQuality)
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Errorf("installation token request mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}

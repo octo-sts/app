@@ -490,7 +490,7 @@ func (s *sts) Exchange(ctx context.Context, request *pboidc.ExchangeRequest) (_ 
 // existing App transport for signing and metrics. The go-github type used by
 // ghinstallation's InstallationTokenOptions cannot yet encode code_quality.
 func mintInstallationToken(ctx context.Context, base *ghinstallation.AppsTransport, install int64, tp *OrgTrustPolicy) (string, error) {
-	body, err := json.Marshal(struct {
+	body, err := ghinstallation.GetReadWriter(struct {
 		Repositories  []string                `json:"repositories,omitempty"`
 		RepositoryIDs []int64                 `json:"repository_ids,omitempty"`
 		Permissions   InstallationPermissions `json:"permissions"`
@@ -505,7 +505,7 @@ func mintInstallationToken(ctx context.Context, base *ghinstallation.AppsTranspo
 
 	ctx = ghtransport.EnrichContext(ctx, base.AppID(), install)
 	url := fmt.Sprintf("%s/app/installations/%d/access_tokens", strings.TrimRight(base.BaseURL, "/"), install)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
 	if err != nil {
 		return "", fmt.Errorf("create installation token request: %w", err)
 	}
