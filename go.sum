@@ -94,8 +94,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.16 h1:vBa
 github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.16/go.mod h1:ZWShB9DGaRLKmrgIi9eQDm+TN2CmwtDHxaz5KHRT0kc=
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16 h1:x0qO3JZt4/+vpTkPmiJb9QF9ObbZI2HqERz/ICq+MD8=
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.16/go.mod h1:8lRrVGhop7/iHvI4dXzEbar88aruEv1dMSdzoC+noQ0=
-github.com/aws/aws-sdk-go-v2/service/kms v1.63.3 h1:EL6cpMMmVNby+mYsyvYAbChswz06QvVRmvtoC2mL8Kk=
-github.com/aws/aws-sdk-go-v2/service/kms v1.63.3/go.mod h1:IWeFVTsO+ZHoypc9Kzmh2wvGWtixbWSgWhdRzmlyGzs=
+github.com/aws/aws-sdk-go-v2/service/kms v1.64.1 h1:AQU3IBJ8zRusA9YMlWeEpCeJ2wLpZ5cwb7MLBsUmcx4=
+github.com/aws/aws-sdk-go-v2/service/kms v1.64.1/go.mod h1:RBbhWYIrJtPNFXrmseIWCr2fCMAKb0/xH/tmkcThHGM=
 github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3 h1:zJDr+godzS+nvDpFihlsNcHdQWxw5cxhixIM1ncRuy4=
 github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.3/go.mod h1:w55U116XSkpBrwQuwI+jyQMHOmRsubnL9M4QAoW7MJA=
 github.com/aws/aws-sdk-go-v2/service/signin v1.15.0 h1:KLnCFWwJU61kKbyd/iNjVmAGGLrDfgNoaK1M2S7Mrpw=
