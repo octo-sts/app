@@ -70,7 +70,7 @@ func TestValidatePolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := slogtest.Context(t)
-	if _, err := validatePoliciesForRepo(ctx, gh, "foo", "bar", "bar", "deadbeef", []string{".github/chainguard/test.sts.yaml"}, ".github", octosts.DefaultPolicyDir); err != nil {
+	if _, err := validatePoliciesForRepo(ctx, gh, "bar", "bar", []string{".github/chainguard/test.sts.yaml"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -107,7 +107,7 @@ func prefetchGitHub(t *testing.T) *github.Client {
 func TestValidatePolicyCompileFailure(t *testing.T) {
 	gh := prefetchGitHub(t)
 	ctx := slogtest.Context(t)
-	_, err := validatePoliciesForRepo(ctx, gh, "foo", "bar", "bar", "deadbeef", []string{".github/chainguard/badapp.sts.yaml"}, ".github", octosts.DefaultPolicyDir)
+	_, err := validatePoliciesForRepo(ctx, gh, "bar", "bar", []string{".github/chainguard/badapp.sts.yaml"})
 	if err == nil || !strings.Contains(err.Error(), "only one of app or app_pattern") {
 		t.Fatalf("validatePolicies = %v, want compile error about app/app_pattern", err)
 	}
@@ -116,7 +116,7 @@ func TestValidatePolicyCompileFailure(t *testing.T) {
 func TestValidatePolicyInvalidPermission(t *testing.T) {
 	gh := prefetchGitHub(t)
 	ctx := slogtest.Context(t)
-	_, err := validatePoliciesForRepo(ctx, gh, "foo", "bar", "bar", "deadbeef", []string{".github/chainguard/badperm.sts.yaml"}, ".github", octosts.DefaultPolicyDir)
+	_, err := validatePoliciesForRepo(ctx, gh, "bar", "bar", []string{".github/chainguard/badperm.sts.yaml"})
 	if err == nil || !strings.Contains(err.Error(), `invalid permission contents: "writ"`) {
 		t.Fatalf("validatePolicies = %v, want error about the contents permission", err)
 	}
@@ -125,7 +125,7 @@ func TestValidatePolicyInvalidPermission(t *testing.T) {
 func TestValidateOrgPolicyCompiles(t *testing.T) {
 	gh := prefetchGitHub(t)
 	ctx := slogtest.Context(t)
-	if _, err := validatePoliciesForRepo(ctx, gh, "foo", ".github", ".github", "deadbeef", []string{".github/chainguard/org.sts.yaml"}, ".github", octosts.DefaultPolicyDir); err != nil {
+	if _, err := validatePoliciesForRepo(ctx, gh, ".github", ".github", []string{".github/chainguard/org.sts.yaml"}); err != nil {
 		t.Fatalf("validatePolicies = %v, want nil (org policy with repositories compiles)", err)
 	}
 }
@@ -133,7 +133,7 @@ func TestValidateOrgPolicyCompiles(t *testing.T) {
 func TestValidateOrgPolicyCompileFailure(t *testing.T) {
 	gh := prefetchGitHub(t)
 	ctx := slogtest.Context(t)
-	_, err := validatePoliciesForRepo(ctx, gh, "foo", ".github", ".github", "deadbeef", []string{".github/chainguard/badorg.sts.yaml"}, ".github", octosts.DefaultPolicyDir)
+	_, err := validatePoliciesForRepo(ctx, gh, ".github", ".github", []string{".github/chainguard/badorg.sts.yaml"})
 	if err == nil || !strings.Contains(err.Error(), "only one of app or app_pattern") {
 		t.Fatalf("validatePolicies = %v, want org-arm compile error about app/app_pattern", err)
 	}
@@ -160,7 +160,7 @@ func TestValidateRepositoryIDs(t *testing.T) {
 		wantErr: "repository_ids",
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := validatePoliciesForRepo(ctx, gh, "foo", tc.repo, tc.repo, "deadbeef", []string{tc.file}, ".github", octosts.DefaultPolicyDir)
+			_, err := validatePoliciesForRepo(ctx, gh, tc.repo, tc.repo, []string{tc.file})
 			switch {
 			case tc.wantErr == "" && err != nil:
 				t.Fatalf("validatePolicies = %v, want nil", err)
@@ -457,9 +457,9 @@ func TestFilterValidatedFiles(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := filterValidatedFiles("some-service", tc.input, ".github", octosts.DefaultPolicyDir)
+			got := filterTrackedFiles("some-service", tc.input, ".github", octosts.DefaultPolicyDir)
 			if !slices.Equal(tc.want, got) {
-				t.Errorf("filterValidatedFiles(%v) = %v, want %v", tc.input, got, tc.want)
+				t.Errorf("filterTrackedFiles(%v) = %v, want %v", tc.input, got, tc.want)
 			}
 		})
 	}
@@ -2593,16 +2593,16 @@ func TestDirScanBranchFiltersPaths(t *testing.T) {
 		".github/chainguard/README.md",
 	}
 
-	got := filterValidatedFiles("some-service", all, ".github", octosts.DefaultPolicyDir)
+	got := filterTrackedFiles("some-service", all, ".github", octosts.DefaultPolicyDir)
 	want := []string{".github/chainguard/foo.sts.yaml"}
 	if !slices.Equal(got, want) {
-		t.Errorf("filterValidatedFiles(some-service) = %v, want %v — the allowlist must not be validated outside .github", got, want)
+		t.Errorf("filterTrackedFiles(some-service) = %v, want %v — the allowlist must not be validated outside .github", got, want)
 	}
 
-	got = filterValidatedFiles(".github", all, ".github", octosts.DefaultPolicyDir)
+	got = filterTrackedFiles(".github", all, ".github", octosts.DefaultPolicyDir)
 	want = []string{".github/chainguard/foo.sts.yaml", ".github/chainguard/trusted-token-issuers.yaml"}
 	if !slices.Equal(got, want) {
-		t.Errorf("filterValidatedFiles(.github) = %v, want %v", got, want)
+		t.Errorf("filterTrackedFiles(.github) = %v, want %v", got, want)
 	}
 }
 
@@ -3218,10 +3218,10 @@ func TestValidatePoliciesPerFileVerdicts(t *testing.T) {
 	gh := githubTestServer(t, nil)
 	ctx := slogtest.Context(t)
 
-	results, err := validatePoliciesForRepo(ctx, gh, "foo", "bar", "bar", "deadbeef", []string{
+	results, err := validatePoliciesForRepo(ctx, gh, "bar", "bar", []string{
 		".github/chainguard/test.sts.yaml",
 		".github/chainguard/missing.sts.yaml",
-	}, ".github", octosts.DefaultPolicyDir)
+	})
 	if err == nil {
 		t.Fatal("expected an aggregate error for the unreadable policy")
 	}
@@ -3853,7 +3853,7 @@ func TestValidatePoliciesCompilesTrustPolicies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			results, err := validatePoliciesForRepo(slogtest.Context(t), gh, "foo", tt.repo, tt.repo, "deadbeef", []string{path}, ".github", octosts.DefaultPolicyDir)
+			results, err := validatePoliciesForRepo(slogtest.Context(t), gh, tt.repo, tt.repo, []string{path})
 			if verr, ok := results[path]; !ok || (verr != nil) != (tt.wantErr != "") {
 				t.Errorf("results[%q] = (%v, present=%t), want (err=%t, present=true)", path, verr, ok, tt.wantErr != "")
 			}
@@ -5253,6 +5253,9 @@ func TestNoCommonAncestor(t *testing.T) {
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				f, err := os.Open(filepath.Join("testdata", r.URL.Path))
 				if err != nil {
+					if servedNoTestFile(w, r) {
+						return
+					}
 					t.Errorf("unexpected API call %s %s", r.Method, r.URL.Path)
 					http.Error(w, err.Error(), http.StatusNotFound)
 					return
@@ -5522,4 +5525,26 @@ func TestPushWithoutPolicyInPayloadDoesNotCompare(t *testing.T) {
 	if got := apiCalls.Load(); got != 0 {
 		t.Errorf("made %d GitHub API calls for a push that touches no policy, want 0", got)
 	}
+}
+
+// servedNoTestFile answers a probe for a trust policy's test file with 404, as
+// GitHub does for a policy that has none, and reports whether it answered.
+func servedNoTestFile(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, policyTestSuffix) {
+		return false
+	}
+	w.WriteHeader(http.StatusNotFound)
+	fmt.Fprint(w, `{"message":"Not Found"}`)
+	return true
+}
+
+// validatePoliciesForRepo reads each file from foo/readRepo at deadbeef,
+// classifies it using policyRepo, and returns per-file verdicts and the
+// aggregate error used for the check run.
+func validatePoliciesForRepo(ctx context.Context, client *github.Client, readRepo, policyRepo string, files []string) (map[string]error, error) {
+	policyFiles := make([]policyFile, 0, len(files))
+	for _, path := range files {
+		policyFiles = append(policyFiles, policyFile{path: path, repo: policyRepo})
+	}
+	return validatePolicyFiles(ctx, client, "foo", readRepo, "deadbeef", policyFiles, ".github", octosts.DefaultPolicyDir)
 }

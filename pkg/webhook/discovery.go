@@ -289,7 +289,7 @@ func (e *Validator) policyTreeSnapshotAs(ctx context.Context, client *github.Cli
 		switch entry.GetType() {
 		case "blob":
 			path := e.policyDir() + "/" + entry.GetPath()
-			if isValidatedPath(classifyRepo, path, e.policyRepo(), e.policyDir()) {
+			if isTrackedPath(classifyRepo, path, e.policyRepo(), e.policyDir()) {
 				out[path] = entry.GetSHA()
 			}
 		case "tree", "commit":
