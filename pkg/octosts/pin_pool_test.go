@@ -72,7 +72,7 @@ func TestChecksWritePinScopesCompletenessToOrgPool(t *testing.T) {
 			}
 			tp := &TrustPolicy{
 				Issuer: "https://example.com", Subject: subject, AppPattern: "ci-.*",
-				Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 			}
 			if err := tp.Compile(); err != nil {
 				t.Fatal(err)
@@ -111,7 +111,7 @@ func TestChecksWritePinRejectsIncompleteLocalCandidates(t *testing.T) {
 			}
 			tp := &TrustPolicy{
 				Issuer: "https://example.com", Subject: "subject", AppPattern: "ci-.*",
-				Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 			}
 			if err := tp.Compile(); err != nil {
 				t.Fatal(err)

@@ -51,7 +51,7 @@ func TestStickyGetErrorFailsClosed(t *testing.T) {
 	ctx := context.Background()
 	appNames := map[string]int64{"ci-a": 101, "ci-b": 102, "deploy": 201}
 	appIDs := map[int64]bool{101: true, 102: true, 201: true}
-	checksWrite := github.InstallationPermissions{Checks: github.Ptr("write")}
+	checksWrite := InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}}
 	key := routekey.Key("org/repo", "id", "subj")
 
 	compile := func(t *testing.T, tp *TrustPolicy) *TrustPolicy {

@@ -20,6 +20,13 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// InstallationPermissions holds the permissions accepted by a trust policy.
+// CodeQuality supplements the permission fields in the current go-github version.
+type InstallationPermissions struct {
+	github.InstallationPermissions
+	CodeQuality *string `json:"code_quality,omitempty"`
+}
+
 type TrustPolicy struct {
 	// Issuer to match against (exact match).
 	Issuer string `json:"issuer,omitempty"`
@@ -45,7 +52,7 @@ type TrustPolicy struct {
 
 	// GitHub App installation permissions to request tokens with.
 	// See https://docs.github.com/en/rest/apps/apps?apiVersion=2022-11-28#create-an-installation-access-token-for-an-app
-	Permissions github.InstallationPermissions `json:"permissions,omitempty"`
+	Permissions InstallationPermissions `json:"permissions,omitempty"`
 
 	// App pins exchanges to one configured app (name or numeric app ID).
 	App string `json:"app,omitempty"`
@@ -217,7 +224,7 @@ var PermissionLevels = []string{"read", "write", "admin"}
 
 // validatePermissions rejects permission values GitHub would never accept,
 // such as a "writ" typo, so a check run catches them before token exchange.
-func validatePermissions(perms github.InstallationPermissions) error {
+func validatePermissions(perms InstallationPermissions) error {
 	// Round-trip through JSON to get the set fields keyed by their policy names.
 	b, err := json.Marshal(perms)
 	if err != nil {

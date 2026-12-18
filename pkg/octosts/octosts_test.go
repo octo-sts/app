@@ -244,75 +244,53 @@ func TestExchange(t *testing.T) {
 	}
 	router := ghinstall.NewOrgRouter(map[string]*ghinstall.OrgPool{"org": pool})
 	sts := &sts{router: router}
+	type tokenRequest struct {
+		Repositories  []string          `json:"repositories"`
+		RepositoryIDs []int64           `json:"repository_ids"`
+		Permissions   map[string]string `json:"permissions"`
+	}
 	for _, tc := range []struct {
 		name string
 		req  *v1.ExchangeRequest
-		want *github.InstallationTokenOptions
+		want tokenRequest
 	}{
 		{
 			name: "repo",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org/repo"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org/repo"}},
+			want: tokenRequest{
 				Repositories: []string{"repo"},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:  map[string]string{"pull_requests": "write"},
 			},
 		},
 		{
 			name: "org",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org"},
-			},
-			want: &github.InstallationTokenOptions{
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
-			},
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org"}},
+			want: tokenRequest{Permissions: map[string]string{"pull_requests": "write"}},
 		},
 		{
 			name: "explicit org policy repo",
-			req: &v1.ExchangeRequest{
-				Identity: "foo",
-				Scopes:   []string{"org/.github"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "foo", Scopes: []string{"org/.github"}},
+			want: tokenRequest{
 				Repositories: []string{".github"},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:  map[string]string{"pull_requests": "write"},
 			},
 		},
 		{
 			name: "org repository_ids",
-			req: &v1.ExchangeRequest{
-				Identity: "ids",
-				Scopes:   []string{"org"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "ids", Scopes: []string{"org"}},
+			want: tokenRequest{
 				RepositoryIDs: []int64{123, 456},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:   map[string]string{"pull_requests": "write", "code_quality": "read"},
 			},
 		},
 		{
 			// The scope's repo is only a default: a policy that names its own
 			// repositories by ID replaces it rather than adding to it.
 			name: "explicit org policy repo with repository_ids",
-			req: &v1.ExchangeRequest{
-				Identity: "ids",
-				Scopes:   []string{"org/.github"},
-			},
-			want: &github.InstallationTokenOptions{
+			req:  &v1.ExchangeRequest{Identity: "ids", Scopes: []string{"org/.github"}},
+			want: tokenRequest{
 				RepositoryIDs: []int64{123, 456},
-				Permissions: &github.InstallationPermissions{
-					PullRequests: new("write"),
-				},
+				Permissions:   map[string]string{"pull_requests": "write", "code_quality": "read"},
 			},
 		},
 	} {
@@ -326,12 +304,12 @@ func TestExchange(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeString failed: %v", err)
 			}
-			got := new(github.InstallationTokenOptions)
-			if err := json.Unmarshal(b, got); err != nil {
-				t.Fatalf("Unmarshal failed: %v", err)
+			var got tokenRequest
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatalf("Unmarshal installation token request: %v", err)
 			}
 			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Error(diff)
+				t.Errorf("installation token request mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -2325,7 +2303,7 @@ func TestGetExchangeInstallAppPin(t *testing.T) {
 	}})
 	appNames := map[string]int64{"ci-a": 101, "ci-b": 102, "deploy": 201}
 	appIDs := map[int64]bool{101: true, 102: true, 201: true}
-	checksWrite := github.InstallationPermissions{Checks: github.Ptr("write")}
+	checksWrite := InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}}
 	stickyKey := routekey.Key("org/repo", "id", "subj")
 
 	compile := func(t *testing.T, tp *TrustPolicy) *TrustPolicy {
@@ -2894,7 +2872,7 @@ func TestExchangeCallerRepository(t *testing.T) {
 					"ref":                 "refs/heads/main",
 					"job_workflow_ref":    `org/automation/\.github/workflows/release\.yaml@refs/heads/main`,
 				},
-				Permissions: github.InstallationPermissions{Contents: new("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Contents: new("write")}},
 			},
 			CallerRepository: true,
 		}
