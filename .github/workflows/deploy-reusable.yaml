@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Harden Runner
-        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
           egress-policy: block
           allowed-endpoints: >
@@ -116,7 +116,7 @@ jobs:
         run: |
           echo "Deploying to environment: ${ENVIRONMENT}"
 
-      - uses: chainguard-actions/google-github-actions-auth@bd3bbd8882ee8311ef35685ad3c341584e23b4d5 # v3.0.0
+      - uses: chainguard-actions/google-github-actions-auth@67b1f0a8b22ae8377e6fe0b407b81e5bedd856cf # v3.1.0
         id: auth
         with:
           token_format: "access_token"
