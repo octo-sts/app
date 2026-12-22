@@ -47,7 +47,7 @@ require (
 	golang.org/x/sync v0.25.0
 	google.golang.org/api v0.319.0
 	google.golang.org/grpc v1.86.0
-	k8s.io/apimachinery v0.37.4
+	k8s.io/apimachinery v0.38.0
 	sigs.k8s.io/yaml v1.6.0
 )
 
