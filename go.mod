@@ -9,7 +9,7 @@ require (
 	cloud.google.com/go/bigquery v1.86.5
 	cloud.google.com/go/firestore v1.29.2
 	cloud.google.com/go/kms v1.37.0
-	cloud.google.com/go/secretmanager v1.25.0
+	cloud.google.com/go/secretmanager v1.26.0
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.24.1
 	github.com/Azure/azure-sdk-for-go/sdk/azidentity v1.15.0
 	github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys v1.6.0

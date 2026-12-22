@@ -30,8 +30,8 @@ cloud.google.com/go/longrunning v1.5.0 h1:aGonu6LHQl38DyozLs2jxGieI4Ixk+7GTnmHVc
 cloud.google.com/go/longrunning v1.5.0/go.mod h1:vjM1U85ZQuTv8lJoUBSA44HLWvM6BBFeaSJYGFF1Q00=
 cloud.google.com/go/monitoring v1.31.0 h1:LCuAoYiq8snyL/eDAG/VC73uWFXeax8+YEfmoNGJUrY=
 cloud.google.com/go/monitoring v1.31.0/go.mod h1:7uk2dIJIf7ra64dI1VuQ0ttoFqvtKjdzq46u6zNP1hU=
-cloud.google.com/go/secretmanager v1.25.0 h1:JxLSZc0OEDaC5el/ZbLqyj1t7xKVBYjNq2TFndrUzVw=
-cloud.google.com/go/secretmanager v1.25.0/go.mod h1:W7s0eRMezLCkhFs48OWQ/uTVt6QG0MMvN2zjoyt+d+U=
+cloud.google.com/go/secretmanager v1.26.0 h1:L7/aDyzt1fxNJfvdZtmjm6t4Q1FgRQYNQP1Dn+bmd4o=
+cloud.google.com/go/secretmanager v1.26.0/go.mod h1:k/b927g5R9sT+ZhpzwLZtf1qZiHgqBlPo+4MqlIGWtM=
 cloud.google.com/go/storage v1.71.1 h1:VV+UWTHX07FLnwNi2cGL9ECRHEnA9UzIMC6D88DrQgk=
 cloud.google.com/go/storage v1.71.1/go.mod h1:S4Fb7xUi2nm0TSlnl8V3Cc+Q0+g6AOBpzt57j5/jY8U=
 cloud.google.com/go/trace v1.16.0 h1:GmQovzFc5F0CNfl0VLgL64aoTtu7xsM0YajW2GlG9+E=
