@@ -299,10 +299,10 @@ func (s *sts) Exchange(ctx context.Context, request *pboidc.ExchangeRequest) (_ 
 		clog.FromContext(ctx).Info("scopes not provided, fallback to scope")
 		requestScope = request.GetScope() //nolint: staticcheck
 	case 1:
-		clog.FromContext(ctx).Infof("got scopes: %v", scopes)
+		clog.FromContext(ctx).Infof("got scopes: %q", scopes)
 		requestScope = scopes[0]
 	default:
-		clog.FromContext(ctx).Infof("got more than one scope: %v", scopes)
+		clog.FromContext(ctx).Infof("got more than one scope: %q", scopes)
 		return nil, status.Error(codes.InvalidArgument, "multiple scopes not supported")
 	}
 
