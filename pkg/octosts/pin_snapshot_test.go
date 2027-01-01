@@ -118,7 +118,7 @@ func TestStickyPinReusesConfirmedIncompleteCandidates(t *testing.T) {
 				Issuer:      "https://example.com",
 				Subject:     "subject",
 				AppPattern:  "ci-.*",
-				Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 			}
 			if err := tp.Compile(); err != nil {
 				t.Fatal(err)

@@ -604,10 +604,19 @@
             "write",
             "admin"
           ]
+        },
+        "code_quality": {
+          "type": "string",
+          "enum": [
+            "read",
+            "write",
+            "admin"
+          ]
         }
       },
       "additionalProperties": false,
-      "type": "object"
+      "type": "object",
+      "description": "InstallationPermissions holds the permissions accepted by a trust policy."
     },
     "TrustPolicy": {
       "properties": {

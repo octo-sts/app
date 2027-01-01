@@ -259,7 +259,7 @@ func exchangeContext(t *testing.T, subject string) context.Context {
 // unpinned path, and a mapping another exchange already moved.
 func TestRepointStickyLeavesAlone(t *testing.T) {
 	ctx := context.Background()
-	checks := github.InstallationPermissions{Checks: new("write")}
+	checks := InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: new("write")}}
 	key := routekey.Key("org/repo", "id", "subj")
 	minted := false
 	mint := func(*ghinstallation.AppsTransport, int64) (string, error) {

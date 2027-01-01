@@ -776,8 +776,8 @@ func TestCompilePermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, c := range []interface{ Compile() error }{
-				&TrustPolicy{Issuer: "https://example.com", Subject: "subject", Permissions: tt.perms},
-				&OrgTrustPolicy{TrustPolicy: TrustPolicy{Issuer: "https://example.com", Subject: "subject", Permissions: tt.perms}},
+				&TrustPolicy{Issuer: "https://example.com", Subject: "subject", Permissions: InstallationPermissions{InstallationPermissions: tt.perms}},
+				&OrgTrustPolicy{TrustPolicy: TrustPolicy{Issuer: "https://example.com", Subject: "subject", Permissions: InstallationPermissions{InstallationPermissions: tt.perms}}},
 			} {
 				err := c.Compile()
 				switch {

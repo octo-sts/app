@@ -9,6 +9,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -432,15 +433,7 @@ func (s *sts) Exchange(ctx context.Context, request *pboidc.ExchangeRequest) (_ 
 	// Synthesize a token for the requested scope and permissions based on the
 	// trust policy.
 	mint := func(base *ghinstallation.AppsTransport, install int64) (string, error) {
-		atr := ghtransport.ForInstallation(base, install)
-		atr.InstallationTokenOptions = &github.InstallationTokenOptions{
-			Repositories:  e.TrustPolicy.Repositories,
-			RepositoryIDs: e.TrustPolicy.RepositoryIDs,
-			Permissions:   &e.TrustPolicy.Permissions,
-		}
-		// Enrich context so the httpmetrics transport labels the token exchange
-		// rate limit metrics with the specific installation consuming quota.
-		return atr.Token(ghtransport.EnrichContext(ctx, base.AppID(), install))
+		return mintInstallationToken(ctx, base, install, e.TrustPolicy)
 	}
 	token, err := mint(base, e.InstallationID)
 	if isRefusedMint(err) {
@@ -493,8 +486,48 @@ func (s *sts) Exchange(ctx context.Context, request *pboidc.ExchangeRequest) (_ 
 	}, nil
 }
 
+// mintInstallationToken sends the validated policy's permissions using the
+// existing App transport for signing and metrics. The go-github type used by
+// ghinstallation's InstallationTokenOptions cannot yet encode code_quality.
+func mintInstallationToken(ctx context.Context, base *ghinstallation.AppsTransport, install int64, tp *OrgTrustPolicy) (string, error) {
+	body, err := ghinstallation.GetReadWriter(struct {
+		Repositories  []string                `json:"repositories,omitempty"`
+		RepositoryIDs []int64                 `json:"repository_ids,omitempty"`
+		Permissions   InstallationPermissions `json:"permissions"`
+	}{
+		Repositories:  tp.Repositories,
+		RepositoryIDs: tp.RepositoryIDs,
+		Permissions:   tp.Permissions,
+	})
+	if err != nil {
+		return "", fmt.Errorf("encode installation token parameters: %w", err)
+	}
+
+	ctx = ghtransport.EnrichContext(ctx, base.AppID(), install)
+	url := fmt.Sprintf("%s/app/installations/%d/access_tokens", strings.TrimRight(base.BaseURL, "/"), install)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, body)
+	if err != nil {
+		return "", fmt.Errorf("create installation token request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := base.RoundTrip(req)
+	if err != nil {
+		return "", &ghinstallation.HTTPError{Message: "request installation token: " + err.Error(), RootCause: err, Response: resp, InstallationID: install}
+	}
+	if resp.StatusCode/100 != 2 {
+		return "", &ghinstallation.HTTPError{Message: "request installation token: " + resp.Status, Response: resp, InstallationID: install}
+	}
+	defer resp.Body.Close()
+
+	var token github.InstallationToken
+	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil {
+		return "", fmt.Errorf("decode installation token: %w", err)
+	}
+	return token.GetToken(), nil
+}
+
 // hasChecksWrite reports whether the given permissions include checks:write.
-func hasChecksWrite(perms github.InstallationPermissions) bool {
+func hasChecksWrite(perms InstallationPermissions) bool {
 	return perms.Checks != nil && *perms.Checks == "write"
 }
 

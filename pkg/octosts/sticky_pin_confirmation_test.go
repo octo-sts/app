@@ -85,7 +85,7 @@ func TestStickyPinConfirmsIncompleteCachedCandidatesAcrossReplicas(t *testing.T)
 				Issuer:      "https://example.com",
 				Subject:     "subject",
 				AppPattern:  "ci-.*",
-				Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 			}
 			if err := tp.Compile(); err != nil {
 				t.Fatal(err)
@@ -156,7 +156,7 @@ func TestStickyPinFreshConfirmationFailurePreservesAssignment(t *testing.T) {
 				Issuer:      "https://example.com",
 				Subject:     "subject",
 				AppPattern:  "ci-.*",
-				Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+				Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 			}
 			if err := tp.Compile(); err != nil {
 				t.Fatal(err)
@@ -197,7 +197,7 @@ func TestStickyPinHonorsExistingEligibleAssignmentWithoutConfirmation(t *testing
 		Issuer:      "https://example.com",
 		Subject:     "subject",
 		AppPattern:  "ci-.*",
-		Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+		Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 	}
 	if err := tp.Compile(); err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestStickyPinReassignmentReusesFreshConfirmation(t *testing.T) {
 		Issuer:      "https://example.com",
 		Subject:     "subject",
 		AppPattern:  "ci-.*",
-		Permissions: github.InstallationPermissions{Checks: github.Ptr("write")},
+		Permissions: InstallationPermissions{InstallationPermissions: github.InstallationPermissions{Checks: github.Ptr("write")}},
 	}
 	if err := tp.Compile(); err != nil {
 		t.Fatal(err)
